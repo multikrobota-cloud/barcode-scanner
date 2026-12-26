@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Сканер штрих-кодів</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background-color: var(--tg-theme-bg-color, #18222d);
+      color: var(--tg-theme-text-color, #ffffff);
+      margin: 0; padding: 16px; text-align: center;
+    }
+    #reader { width: 100%; max-width: 400px; margin: 12px auto; border-radius: 12px; overflow: hidden; }
+    .manual { margin-top: 16px; display: flex; gap: 8px; justify-content: center; }
+    input {
+      padding: 10px; border-radius: 8px; border: 1px solid #555;
+      font-size: 16px; width: 65%;
+    }
+    button {
+      padding: 10px 16px; border-radius: 8px; border: none;
+      background: var(--tg-theme-button-color, #2ea6ff);
+      color: var(--tg-theme-button-text-color, #fff);
+      font-size: 16px; font-weight: 600; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <h3>📷 Наведіть камеру на штрих-код</h3>
+  <div id="reader"></div>
+  <div class="manual">
+    <input type="text" id="manualCode" placeholder="Або введіть код вручну..." />
+    <button onclick="sendCode(document.getElementById('manualCode').value)">ОК</button>
+  </div>
+
+  <script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+
+    let sent = false;
+    function sendCode(code) {
+      const clean = (code || "").trim();
+      if (!clean || sent) return;
+      sent = true;
+      if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
+      tg.sendData(JSON.stringify({ action: "barcode", code: clean }));
+    }
+
+    const html5QrCode = new Html5Qrcode("reader");
+    html5QrCode.start(
+      { facingMode: "environment" },
+      { fps: 12, qrbox: { width: 260, height: 150 } },
+      (decodedText) => {
+        html5QrCode.stop().catch(() => {});
+        sendCode(decodedText);
+      },
+      () => {}
+    ).catch(err => {
+      document.getElementById("reader").innerHTML =
+        "<p style='color:#ff6b6b'>Не вдалося відкрити камеру. Введіть код нижче вручну.</p>";
+    });
+  </script>
+</body>
+</html>
