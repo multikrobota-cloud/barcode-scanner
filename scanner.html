@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Сканер штрих-кодів та QR</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="https://unpkg.com/html5-qrcode"></script>
+  <script src="https://unpkg.com/@zxing/library@latest"></script>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -13,7 +13,15 @@
       color: var(--tg-theme-text-color, #ffffff);
       margin: 0; padding: 16px; text-align: center;
     }
-    #reader { width: 100%; max-width: 400px; margin: 12px auto; border-radius: 12px; overflow: hidden; background: #000; }
+    .video-wrap {
+      position: relative; width: 100%; max-width: 400px; margin: 12px auto;
+      border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 4/3;
+    }
+    video { width: 100%; height: 100%; object-fit: cover; }
+    .scan-line {
+      position: absolute; left: 10%; right: 10%; top: 50%; height: 2px;
+      background: #ff3b30; box-shadow: 0 0 8px #ff3b30;
+    }
     .hint { font-size: 14px; opacity: 0.85; margin-top: 8px; }
     .status { font-weight: 600; color: #4caf50; margin-top: 8px; min-height: 20px; }
     .manual { margin-top: 16px; display: flex; gap: 8px; justify-content: center; }
@@ -30,12 +38,15 @@
   </style>
 </head>
 <body>
-  <div id="reader"></div>
-  <div class="hint">Наведіть камеру на штрих-код або QR-код</div>
+  <div class="video-wrap">
+    <video id="video" playsinline></video>
+    <div class="scan-line"></div>
+  </div>
+  <div class="hint">Наведіть червону лінію на штрих-код або QR-код</div>
   <div class="status" id="status">Запуск камери...</div>
 
   <div class="manual">
-    <input type="text" id="manualCode" placeholder="Або введіть код вручну..." />
+    <input type="text" id="manualCode" inputmode="numeric" placeholder="Або введіть код вручну..." />
     <button onclick="sendManual()">ОК</button>
   </div>
 
@@ -46,21 +57,7 @@
 
     let isScanned = false;
     const statusEl = document.getElementById("status");
-
-    const formatsToSupport = [
-      Html5QrcodeSupportedFormats.QR_CODE,
-      Html5QrcodeSupportedFormats.EAN_13,
-      Html5QrcodeSupportedFormats.EAN_8,
-      Html5QrcodeSupportedFormats.CODE_128,
-      Html5QrcodeSupportedFormats.CODE_39,
-      Html5QrcodeSupportedFormats.UPC_A,
-      Html5QrcodeSupportedFormats.UPC_E
-    ];
-
-    const html5QrCode = new Html5Qrcode("reader", {
-      formatsToSupport: formatsToSupport,
-      verbose: false
-    });
+    const codeReader = new ZXing.BrowserMultiFormatReader();
 
     function finishScan(code) {
       if (isScanned || !code) return;
@@ -69,9 +66,8 @@
       if (tg.HapticFeedback) {
         tg.HapticFeedback.notificationOccurred("success");
       }
-      html5QrCode.stop().catch(() => {}).finally(() => {
-        tg.sendData(code.trim());
-      });
+      codeReader.reset();
+      tg.sendData(code.trim());
     }
 
     function sendManual() {
@@ -79,11 +75,20 @@
       if (val) finishScan(val);
     }
 
-    html5QrCode.start(
-      { facingMode: "environment" },
-      { fps: 15, qrbox: { width: 280, height: 160 } },
-      (decodedText) => finishScan(decodedText),
-      () => {}
+    codeReader.decodeFromConstraints(
+      {
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        }
+      },
+      "video",
+      (result, err) => {
+        if (result) {
+          finishScan(result.text);
+        }
+      }
     ).then(() => {
       statusEl.textContent = "Камера активна";
     }).catch((err) => {
