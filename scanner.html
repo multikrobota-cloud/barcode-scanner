@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Сканер штрих-кодів</title>
+  <title>Сканер штрих-кодів та QR</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode"></script>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -13,7 +13,9 @@
       color: var(--tg-theme-text-color, #ffffff);
       margin: 0; padding: 16px; text-align: center;
     }
-    #reader { width: 100%; max-width: 400px; margin: 12px auto; border-radius: 12px; overflow: hidden; }
+    #reader { width: 100%; max-width: 400px; margin: 12px auto; border-radius: 12px; overflow: hidden; background: #000; }
+    .hint { font-size: 14px; opacity: 0.85; margin-top: 8px; }
+    .status { font-weight: 600; color: #4caf50; margin-top: 8px; min-height: 20px; }
     .manual { margin-top: 16px; display: flex; gap: 8px; justify-content: center; }
     input {
       padding: 10px; border-radius: 8px; border: 1px solid #555;
@@ -22,44 +24,71 @@
     button {
       padding: 10px 16px; border-radius: 8px; border: none;
       background: var(--tg-theme-button-color, #2ea6ff);
-      color: var(--tg-theme-button-text-color, #fff);
+      color: var(--tg-theme-button-text-color, #ffffff);
       font-size: 16px; font-weight: 600; cursor: pointer;
     }
   </style>
 </head>
 <body>
-  <h3>📷 Наведіть камеру на штрих-код</h3>
   <div id="reader"></div>
+  <div class="hint">Наведіть камеру на штрих-код або QR-код</div>
+  <div class="status" id="status">Запуск камери...</div>
+
   <div class="manual">
     <input type="text" id="manualCode" placeholder="Або введіть код вручну..." />
-    <button onclick="sendCode(document.getElementById('manualCode').value)">ОК</button>
+    <button onclick="sendManual()">ОК</button>
   </div>
 
   <script>
     const tg = window.Telegram.WebApp;
+    tg.ready();
     tg.expand();
 
-    let sent = false;
-    function sendCode(code) {
-      const clean = (code || "").trim();
-      if (!clean || sent) return;
-      sent = true;
-      if (tg.HapticFeedback) tg.HapticFeedback.notificationOccurred("success");
-      tg.sendData(JSON.stringify({ action: "barcode", code: clean }));
+    let isScanned = false;
+    const statusEl = document.getElementById("status");
+
+    const formatsToSupport = [
+      Html5QrcodeSupportedFormats.QR_CODE,
+      Html5QrcodeSupportedFormats.EAN_13,
+      Html5QrcodeSupportedFormats.EAN_8,
+      Html5QrcodeSupportedFormats.CODE_128,
+      Html5QrcodeSupportedFormats.CODE_39,
+      Html5QrcodeSupportedFormats.UPC_A,
+      Html5QrcodeSupportedFormats.UPC_E
+    ];
+
+    const html5QrCode = new Html5Qrcode("reader", {
+      formatsToSupport: formatsToSupport,
+      verbose: false
+    });
+
+    function finishScan(code) {
+      if (isScanned || !code) return;
+      isScanned = true;
+      statusEl.textContent = "Зчитано: " + code;
+      if (tg.HapticFeedback) {
+        tg.HapticFeedback.notificationOccurred("success");
+      }
+      html5QrCode.stop().catch(() => {}).finally(() => {
+        tg.sendData(code.trim());
+      });
     }
 
-    const html5QrCode = new Html5Qrcode("reader");
+    function sendManual() {
+      const val = document.getElementById("manualCode").value.trim();
+      if (val) finishScan(val);
+    }
+
     html5QrCode.start(
       { facingMode: "environment" },
-      { fps: 12, qrbox: { width: 260, height: 150 } },
-      (decodedText) => {
-        html5QrCode.stop().catch(() => {});
-        sendCode(decodedText);
-      },
+      { fps: 15, qrbox: { width: 280, height: 160 } },
+      (decodedText) => finishScan(decodedText),
       () => {}
-    ).catch(err => {
-      document.getElementById("reader").innerHTML =
-        "<p style='color:#ff6b6b'>Не вдалося відкрити камеру. Введіть код нижче вручну.</p>";
+    ).then(() => {
+      statusEl.textContent = "Камера активна";
+    }).catch((err) => {
+      statusEl.style.color = "#ff5252";
+      statusEl.textContent = "Помилка камери: " + err;
     });
   </script>
 </body>
